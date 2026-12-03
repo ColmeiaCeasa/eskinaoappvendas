@@ -143,9 +143,28 @@
         page-break-inside: avoid;
       }
       .pdf-pedido-cab {
-        display: flex; justify-content: space-between;
+        display: flex; justify-content: space-between; align-items: center;
+        flex-wrap: wrap; gap: 8px;
         font-weight: bold; font-size: 13px;
-        border-bottom: 1px solid #ddd; padding-bottom: 5px; margin-bottom: 6px;
+        border-bottom: 1px solid #ddd; padding-bottom: 6px; margin-bottom: 8px;
+      }
+      .pdf-destaque-cliente {
+        font-size: 15px;
+        font-weight: 800;
+        color: #075E54;
+        background: #e8f5e9;
+        border: 1px solid #a5d6a7;
+        padding: 3px 8px;
+        border-radius: 4px;
+      }
+      .pdf-destaque-data {
+        font-size: 14px;
+        font-weight: 800;
+        color: #111;
+        background: #fff8e1;
+        border: 1px solid #ffe082;
+        padding: 3px 8px;
+        border-radius: 4px;
       }
       .pdf-tabela {
         width: 100%; border-collapse: collapse; font-size: 12px;
@@ -216,6 +235,11 @@
 <script>
   const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzCiYQjkDvyQGiJjrLcRNo1Xc9MR5w1ZoY9yQYyYEYXsRih-UvFaHSSHtuNPpn89BWy6g/exec";
 
+  const MESES_PT_MAIUSCULO = [
+    "JANEIRO", "FEVEREIRO", "MARÇO", "ABRIL", "MAIO", "JUNHO",
+    "JULHO", "AGOSTO", "SETEMBRO", "OUTUBRO", "NOVEMBRO", "DEZEMBRO"
+  ];
+
   let todasVendas = [];
   let vendasFiltradas = [];
   let idsSelecionados = new Set();
@@ -234,12 +258,39 @@
       .replace(/'/g, '&#39;');
   }
 
+  function converterParaDate(dataHoraStr) {
+    if (!dataHoraStr) return null;
+    const texto = String(dataHoraStr).trim();
+
+    const matchBR = texto.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (matchBR) {
+      const dia = Number(matchBR[1]);
+      const mes = Number(matchBR[2]) - 1;
+      const ano = Number(matchBR[3]);
+      const d = new Date(ano, mes, dia);
+      return isNaN(d.getTime()) ? null : d;
+    }
+
+    const d = new Date(texto);
+    return isNaN(d.getTime()) ? null : d;
+  }
+
   function parseDataBRParaISO(dataHoraStr) {
-    if (!dataHoraStr) return "";
-    const parteData = dataHoraStr.split(" ")[0];
-    const partes = parteData.split("/");
-    if (partes.length !== 3) return "";
-    return `${partes[2]}-${partes[1].padStart(2, '0')}-${partes[0].padStart(2, '0')}`;
+    const d = converterParaDate(dataHoraStr);
+    if (!d) return "";
+    const ano = d.getFullYear();
+    const mes = String(d.getMonth() + 1).padStart(2, '0');
+    const dia = String(d.getDate()).padStart(2, '0');
+    return `${ano}-${mes}-${dia}`;
+  }
+
+  function formatarDataRelatorioSemHora(dataHoraStr) {
+    const d = converterParaDate(dataHoraStr);
+    if (!d) return String(dataHoraStr || "").split(" ")[0];
+    const dia = d.getDate();
+    const mesNome = MESES_PT_MAIUSCULO[d.getMonth()] || "";
+    const ano = d.getFullYear();
+    return `${dia} ${mesNome} DE ${ano}`;
   }
 
   function parseItens(itensJson) {
@@ -318,6 +369,7 @@
         : escaparHtml(v.resumoTexto || '');
 
       const idSeguro = escaparHtml(v.idPedido);
+      const dataCard = formatarDataRelatorioSemHora(v.dataHora);
 
       return `
         <div class="venda-card ${marcada ? 'selecionada' : ''}" id="card-${idSeguro}">
@@ -328,7 +380,7 @@
               <span class="venda-valor">${formatarMoeda(v.totalPedido)}</span>
             </div>
             <div class="venda-meta">
-              📅 ${escaparHtml(v.dataHora)} &nbsp;|&nbsp; 👤 ${escaparHtml(v.vendedor)} &nbsp;|&nbsp; <small>${idSeguro}</small>
+              📅 ${escaparHtml(dataCard)} &nbsp;|&nbsp; 👤 ${escaparHtml(v.vendedor)} &nbsp;|&nbsp; <small>${idSeguro}</small>
             </div>
             <div class="venda-itens-lista">${htmlItens}</div>
             ${v.observacoes ? `<div class="venda-obs">📝 Obs: ${escaparHtml(v.observacoes)}</div>` : ''}
@@ -417,14 +469,14 @@
     const selecionadas = todasVendas.filter(v => idsSelecionados.has(v.idPedido));
     if (selecionadas.length === 0) return alert("Selecione pelo menos uma venda!");
 
-    const agora = new Date().toLocaleDateString('pt-BR') + " " +
-                  new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    const agora = formatarDataRelatorioSemHora(new Date().toISOString());
 
     let totalGeral = 0;
 
     const blocosHtml = selecionadas.map(v => {
       totalGeral += Number(v.totalPedido) || 0;
       const itens = parseItens(v.itensJson);
+      const dataFormatada = formatarDataRelatorioSemHora(v.dataHora);
 
       const linhasTabela = itens.length > 0
         ? itens.map(it => `
@@ -441,8 +493,9 @@
       return `
         <div class="pdf-pedido-bloco">
           <div class="pdf-pedido-cab">
-            <span>🏪 ${escaparHtml(v.cliente)} (${escaparHtml(v.idPedido)})</span>
-            <span>📅 ${escaparHtml(v.dataHora)} | 👤 ${escaparHtml(v.vendedor)}</span>
+            <span class="pdf-destaque-cliente">🏪 ${escaparHtml(v.cliente)}</span>
+            <span class="pdf-destaque-data">📅 ${escaparHtml(dataFormatada)}</span>
+            <span style="font-size:12px; color:#444;">👤 ${escaparHtml(v.vendedor)} | ${escaparHtml(v.idPedido)}</span>
           </div>
           <table class="pdf-tabela">
             <thead>
@@ -473,7 +526,7 @@
           <h2 style="margin:4px 0 0 0; color:#075E54; font-size:18px;">Relatório de Vendas - ESKINÃO</h2>
         </div>
         <div class="pdf-header-info">
-          <div><b>Emitido em:</b> ${agora}</div>
+          <div><b>Emitido em:</b> ${escaparHtml(agora)}</div>
           <div><b>Pedidos selecionados:</b> ${selecionadas.length}</div>
         </div>
       </div>
