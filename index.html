@@ -322,13 +322,28 @@
   }
 
   function dataBRParaDatetimeLocal(dataHoraStr) {
-    // Espera "DD/MM/AAAA HH:MM" -> "AAAA-MM-DDTHH:MM"
     if (!dataHoraStr) return "";
-    const [dataParte, horaParte] = String(dataHoraStr).trim().split(" ");
-    const partes = (dataParte || "").split("/");
-    if (partes.length !== 3) return "";
-    const horaLimpa = (horaParte || "00:00").slice(0, 5);
-    return `${partes[2]}-${partes[1].padStart(2, '0')}-${partes[0].padStart(2, '0')}T${horaLimpa}`;
+    const texto = String(dataHoraStr).trim();
+
+    // Formato BR: DD/MM/AAAA HH:MM
+    const matchBR = texto.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/);
+    if (matchBR) {
+      const dia = matchBR[1].padStart(2, '0');
+      const mes = matchBR[2].padStart(2, '0');
+      const ano = matchBR[3];
+      const hora = (matchBR[4] || "00").padStart(2, '0');
+      const min = (matchBR[5] || "00").padStart(2, '0');
+      return `${ano}-${mes}-${dia}T${hora}:${min}`;
+    }
+
+    // Formato Date string (ex: Mon Nov 30 2026 21:23:00 GMT-0300...)
+    const d = new Date(texto);
+    if (!isNaN(d.getTime())) {
+      const offset = d.getTimezoneOffset() * 60000;
+      return new Date(d.getTime() - offset).toISOString().slice(0, 16);
+    }
+
+    return "";
   }
 
   function obterDataHoraFormatada() {
@@ -656,7 +671,6 @@
         if (Array.isArray(parsed)) itens = parsed;
       } catch (e) {}
 
-      // Agrupa itens por índice do produto na lista
       const itensPorProdIndex = new Map();
       itens.forEach(it => {
         const codStr = String(it.codigo || "").trim().toLowerCase();
@@ -670,7 +684,6 @@
           prodIdx = dadosProdutos.length;
           dadosProdutos.push({ codigo: it.codigo || "", nome: it.nome || "", preco: "" });
           const lista = document.getElementById('listaProdutos');
-          const precoInicial = "";
           lista.insertAdjacentHTML('beforeend', `
             <div class="item-row" id="row-${prodIdx}">
               <div class="item-header">
@@ -681,7 +694,7 @@
                 </div>
               </div>
               <div class="linhas-container" id="linhas-${prodIdx}">
-                ${criarHtmlLinha(prodIdx, precoInicial, false)}
+                ${criarHtmlLinha(prodIdx, "", false)}
               </div>
             </div>
           `);
@@ -874,8 +887,13 @@
     idPedidoEmEdicao = "";
     vendaOriginalEmEdicao = null;
     atualizarInterfaceModoEdicao();
-    
-    document.querySelector('.scrollable-content').scrollTop = 0;
+
+    if (window.location.search) {
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+
+    const areaScroll = document.querySelector('.scrollable-content');
+    if (areaScroll) areaScroll.scrollTop = 0;
   }
 
   async function enviarVendaParaPlanilha(payload) {
@@ -918,16 +936,16 @@
         return;
       }
 
-      window.open(urlWhats, '_blank');
       fecharRevisao();
       btn.disabled = false;
       btn.innerText = textoOriginal;
 
       if (estavaEditando) {
+        window.open(urlWhats, '_blank');
         window.location.href = "vendas.html";
       } else {
         limparFormulario();
-        window.scrollTo(0, 0);
+        window.open(urlWhats, '_blank');
       }
     } catch (e) {
       alert("Erro de comunicação ao salvar a venda.");
