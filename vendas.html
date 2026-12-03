@@ -5,7 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Consulta de Vendas - ESKINÃO</title>
   <meta name="theme-color" content="#075E54">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="icon" type="image/png" href="https://i.postimg.cc/76VXSY7k/unnamed.png">
+  <link rel="apple-touch-icon" href="https://i.postimg.cc/76VXSY7k/unnamed.png">
 
   <style>
     * { box-sizing: border-box; }
@@ -244,6 +247,7 @@
   let vendasFiltradas = [];
   let idsSelecionados = new Set();
   let ocupadaOperacao = false;
+  let gerandoPdf = false;
 
   function formatarMoeda(valor) {
     return Number(valor || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -466,8 +470,15 @@
   }
 
   function gerarRelatorioPDF() {
+    if (gerandoPdf) return;
     const selecionadas = todasVendas.filter(v => idsSelecionados.has(v.idPedido));
     if (selecionadas.length === 0) return alert("Selecione pelo menos uma venda!");
+
+    gerandoPdf = true;
+    const btnPdf = document.getElementById('btnGerarPdf');
+    const textoOriginal = btnPdf.innerText;
+    btnPdf.disabled = true;
+    btnPdf.innerText = "⏳ Preparando...";
 
     const agora = formatarDataRelatorioSemHora(new Date().toISOString());
 
@@ -522,7 +533,7 @@
     document.getElementById('areaImpressao').innerHTML = `
       <div class="pdf-header">
         <div>
-          <img src="https://i.postimg.cc/76VXSY7k/unnamed.png" alt="ESKINÃO">
+          <img src="https://i.postimg.cc/76VXSY7k/unnamed.png" alt="ESKINÃO" onerror="this.style.display='none'">
           <h2 style="margin:4px 0 0 0; color:#075E54; font-size:18px;">Relatório de Vendas - ESKINÃO</h2>
         </div>
         <div class="pdf-header-info">
@@ -536,7 +547,17 @@
       </div>
     `;
 
-    window.print();
+    setTimeout(() => {
+      try {
+        window.print();
+      } finally {
+        setTimeout(() => {
+          gerandoPdf = false;
+          btnPdf.innerText = textoOriginal;
+          atualizarResumoRodape();
+        }, 400);
+      }
+    }, 150);
   }
 
   carregarVendas();
