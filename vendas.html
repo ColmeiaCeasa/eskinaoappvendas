@@ -248,6 +248,7 @@
   let idsSelecionados = new Set();
   let ocupadaOperacao = false;
   let gerandoPdf = false;
+  let jaImprimiuNoAtalho = false;
 
   function formatarMoeda(valor) {
     return Number(valor || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -469,6 +470,18 @@
     document.getElementById('btnGerarPdf').disabled = selecionadas.length === 0;
   }
 
+  function estaEmAtalhoIOS() {
+    return Boolean(window.navigator && window.navigator.standalone === true);
+  }
+
+  function liberarEstadoImpressao(btnPdf, textoOriginal) {
+    gerandoPdf = false;
+    if (btnPdf) {
+      btnPdf.innerText = textoOriginal;
+    }
+    atualizarResumoRodape();
+  }
+
   function gerarRelatorioPDF() {
     if (gerandoPdf) return;
     const selecionadas = todasVendas.filter(v => idsSelecionados.has(v.idPedido));
@@ -479,6 +492,9 @@
     const textoOriginal = btnPdf.innerText;
     btnPdf.disabled = true;
     btnPdf.innerText = "⏳ Preparando...";
+
+    const areaImpressao = document.getElementById('areaImpressao');
+    areaImpressao.innerHTML = "";
 
     const agora = formatarDataRelatorioSemHora(new Date().toISOString());
 
@@ -530,7 +546,7 @@
       `;
     }).join('');
 
-    document.getElementById('areaImpressao').innerHTML = `
+    areaImpressao.innerHTML = `
       <div class="pdf-header">
         <div>
           <img src="https://i.postimg.cc/76VXSY7k/unnamed.png" alt="ESKINÃO" onerror="this.style.display='none'">
@@ -547,18 +563,40 @@
       </div>
     `;
 
+    // Força reflow e reseta foco antes de acionar window.print()
+    void areaImpressao.offsetHeight;
+    if (document.activeElement && typeof document.activeElement.blur === "function") {
+      document.activeElement.blur();
+    }
+
+    const onAfterPrint = () => {
+      window.removeEventListener("afterprint", onAfterPrint);
+      liberarEstadoImpressao(btnPdf, textoOriginal);
+    };
+    window.addEventListener("afterprint", onAfterPrint);
+
     setTimeout(() => {
       try {
+        window.focus();
         window.print();
+        jaImprimiuNoAtalho = true;
+      } catch (err) {
+        if (estaEmAtalhoIOS()) {
+          window.open(window.location.href, "_blank");
+        }
       } finally {
         setTimeout(() => {
-          gerandoPdf = false;
-          btnPdf.innerText = textoOriginal;
-          atualizarResumoRodape();
-        }, 400);
+          window.removeEventListener("afterprint", onAfterPrint);
+          liberarEstadoImpressao(btnPdf, textoOriginal);
+        }, 600);
       }
-    }, 150);
+    }, 180);
   }
+
+  window.addEventListener("pageshow", () => {
+    gerandoPdf = false;
+    atualizarResumoRodape();
+  });
 
   carregarVendas();
 </script>
